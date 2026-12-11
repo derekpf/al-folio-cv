@@ -3,11 +3,35 @@
   Handles both:
   - RenderCV: company, position, start_date, end_date, location, url, summary, highlights
   - JSONResume: name, position, startDate, endDate, location, url, summary, highlights
+
+  Linking entries to the experience page: a page that assigns `experience_numbering` (the full
+  list of entries shown on the experience page, most recent first, as `al_cv_sort_by_date`
+  returns it) numbers each entry by date, oldest first from 0, gives it that number as its
+  anchor id, and makes its date and description boxes link to it on the experience page
+  (`experience_page`, default /experience/), e.g. /experience/#0. A new entry takes the next
+  number, so existing links keep pointing at the same entries. The core theme's card-links.js
+  handles the clicks.
 {% endcomment %}
 
 <ul class="card-text font-weight-light list-group list-group-flush experience-list">
   {% for entry in entries %}
-    <li class="list-group-item">
+    {% assign entry_anchor = nil %}
+    {% if experience_numbering %}
+      {% for numbered in experience_numbering %}
+        {% if numbered == entry %}
+          {% assign entry_anchor = experience_numbering.size | minus: forloop.index %}
+        {% endif %}
+      {% endfor %}
+    {% endif %}
+    {% assign entry_linked = false %}
+    {% unless entry_anchor == nil %}
+      {% assign entry_linked = true %}
+      {% assign entry_company = entry.name | default: entry.company | default: entry.organization %}
+      {% assign entry_page = experience_page | default: '/experience/' %}
+      {% capture entry_link %}{{ site.baseurl }}{{ entry_page }}#{{ entry_anchor }}{% endcapture %}
+      {% capture entry_label %}{{ entry.position }}{% if entry.position and entry_company %}, {% endif %}{{ entry_company }}{% endcapture %}
+    {% endunless %}
+    <li class="list-group-item"{% if entry_linked %} id="{{ entry_anchor }}"{% endif %}>
       <div class="row experience-row">
         <div class="col col-sm-2 abbr text-center experience-location-column">
           {% comment %} `capture` keeps the surrounding whitespace, so strip before testing for emptiness {% endcomment %}
@@ -41,7 +65,7 @@
             {% assign date = null %}
           {% endif %}
 
-          <div class="description-border experience-location-border">
+          <div class="description-border experience-location-border"{% if entry_linked %} data-card-link="{{ entry_link }}"{% endif %}>
             <table class="table-cv experience-location-table">
               <tbody>
                 <tr>
@@ -77,7 +101,12 @@
           </div>
         </div>
         <div class="col-sm-8 experience-details">
-          <div class="description-border">
+          <div
+            class="description-border"
+            {% if entry_linked %}
+              data-card-link="{{ entry_link }}" role="link" tabindex="0" aria-label="{{ entry_label | strip | escape }}"
+            {% endif %}
+          >
           {% capture position_title %}
             {% if entry.position %}{{ entry.position }}{% endif %}
           {% endcapture %}

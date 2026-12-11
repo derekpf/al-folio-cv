@@ -99,7 +99,7 @@ class EntryRenderingTest < Minitest::Test
     template = ROOT.join("templates/cv/experience.liquid").read
     css = ROOT.join("assets/css/al-folio-cv.css").read
 
-    assert_includes template, '<div class="description-border experience-location-border">'
+    assert_includes template, '<div class="description-border experience-location-border"{% if entry_linked %}'
     assert_includes template, 'experience-date experience-location-text'
     assert_includes template, 'location-line experience-location-text'
     assert_includes template, 'description-title'
@@ -129,6 +129,46 @@ class EntryRenderingTest < Minitest::Test
     assert_includes template, '<div class="col-sm-8 experience-details">'
     assert_includes css, "div.experience-details{flex:0 0 66.6667%;max-width:66.6667%}"
     assert_includes css, "div.experience-details>.description-border{width:100%;max-width:100%}"
+  end
+
+  def test_unnumbered_experience_entries_have_no_anchor_or_link
+    output = each_template_render("experience", [{ "company" => "Acme Robotics", "position" => "Robotics Intern", "start_date" => "2024-06" }])
+
+    assert_includes output, '<li class="list-group-item">'
+    refute_includes output, "data-card-link"
+  end
+
+  def test_numbered_experience_entries_link_to_their_number_oldest_first
+    newest = { "company" => "Acme & Co", "position" => "Robotics Intern", "start_date" => "2025-06" }
+    middle = { "company" => "Beta Labs", "position" => "Controls Intern", "start_date" => "2024-06" }
+    oldest = { "company" => "Gamma Inc", "position" => "Software Intern", "start_date" => "2023-06" }
+    template = Liquid::Template.parse(ROOT.join("templates/cv/experience.liquid").read)
+    render = lambda do |entries|
+      template.render!(
+        "entries" => entries,
+        "experience_numbering" => [newest, middle, oldest], # most recent first, as al_cv_sort_by_date returns it
+        "site" => { "baseurl" => "/al-folio" }
+      )
+    end
+
+    # the whole list: oldest is 0, newest is 2
+    all = render.call([newest, middle, oldest])
+    assert_equal %w[2 1 0], all.scan(/<li class="list-group-item" id="(\d+)">/).flatten
+
+    # a page showing only the newest entry (the about page's previous role) still numbers it 2
+    one = render.call([newest])
+    link = "/al-folio/experience/#2"
+    assert_includes one, '<li class="list-group-item" id="2">'
+    assert_includes one, %(<div class="description-border experience-location-border" data-card-link="#{link}">)
+    assert_match(
+      /<div\s+class="description-border"\s+data-card-link="#{Regexp.escape(link)}" role="link" tabindex="0" aria-label="Robotics Intern, Acme &amp; Co"\s+>/,
+      one
+    )
+
+    # an entry missing from the numbered list gets no anchor or link
+    other = render.call([{ "company" => "Delta", "position" => "Intern", "start_date" => "2022-06" }])
+    assert_includes other, '<li class="list-group-item">'
+    refute_includes other, "data-card-link"
   end
 
   private
